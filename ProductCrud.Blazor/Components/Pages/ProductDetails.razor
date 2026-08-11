@@ -1,0 +1,138 @@
+@page "/products/{id:int}"
+@rendermode InteractiveServer
+@using ProductCrud.Domain.DTOs
+@using ProductCrud.Blazor.Services
+@inject ProductApiService ApiService
+@inject NavigationManager Nav
+
+<PageTitle>Product Details</PageTitle>
+
+<div class="page-header">
+    <h1>Product Details</h1>
+    <a href="/products" class="btn btn-secondary">← Back to List</a>
+</div>
+
+@if (_loading)
+{
+    <div class="state-message">
+        <span class="spinner"></span>
+        Loading product...
+    </div>
+}
+else if (_product is null)
+{
+    <div class="alert alert-error">Product not found.</div>
+}
+else
+{
+    @if (_errorMessage is not null)
+    {
+        <div class="alert alert-error">@_errorMessage</div>
+    }
+
+    <div class="detail-card">
+        <div class="detail-row">
+            <span class="detail-label">ID</span>
+            <span class="detail-value">@_product.Id</span>
+        </div>
+        <div class="detail-row">
+            <span class="detail-label">Name</span>
+            <span class="detail-value">@_product.Name</span>
+        </div>
+        <div class="detail-row">
+            <span class="detail-label">Description</span>
+            <span class="detail-value">@(string.IsNullOrEmpty(_product.Description) ? "—" : _product.Description)</span>
+        </div>
+        <div class="detail-row">
+            <span class="detail-label">Price</span>
+            <span class="detail-value">$@_product.Price.ToString("F2")</span>
+        </div>
+        <div class="detail-row">
+            <span class="detail-label">Stock Quantity</span>
+            <span class="detail-value">@_product.StockQuantity</span>
+        </div>
+        <div class="detail-row">
+            <span class="detail-label">Category</span>
+            <span class="detail-value"><span class="badge">@_product.Category</span></span>
+        </div>
+        <div class="detail-row">
+            <span class="detail-label">Status</span>
+            <span class="detail-value">
+                @if (_product.IsActive)
+                {
+                    <span class="status active">Active</span>
+                }
+                else
+                {
+                    <span class="status inactive">Inactive</span>
+                }
+            </span>
+        </div>
+        <div class="detail-row">
+            <span class="detail-label">Created At</span>
+            <span class="detail-value">@_product.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+        </div>
+        <div class="detail-row">
+            <span class="detail-label">Updated At</span>
+            <span class="detail-value">@_product.UpdatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+        </div>
+
+        <div class="detail-actions">
+            <a href="/products" class="btn btn-secondary">Back</a>
+            <a href="/products/edit/@_product.Id" class="btn btn-warning">Edit</a>
+            <button class="btn btn-danger" @onclick="ConfirmDelete">Delete</button>
+        </div>
+    </div>
+}
+
+@if (_showConfirm)
+{
+    <div class="modal-overlay">
+        <div class="modal">
+            <h2>Confirm Deletion</h2>
+            <p>Are you sure you want to delete <strong>@_product?.Name</strong>?</p>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" @onclick="CancelDelete">Cancel</button>
+                <button class="btn btn-danger" @onclick="ExecuteDelete" disabled="@_deleting">
+                    @(_deleting ? "Deleting…" : "Delete")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private ProductDto? _product;
+    private bool _loading = true;
+    private bool _showConfirm;
+    private bool _deleting;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _product = await ApiService.GetProductAsync(Id);
+        _loading = false;
+    }
+
+    private void ConfirmDelete() => _showConfirm = true;
+    private void CancelDelete() => _showConfirm = false;
+
+    private async Task ExecuteDelete()
+    {
+        _deleting = true;
+        var success = await ApiService.DeleteProductAsync(Id);
+        _deleting = false;
+
+        if (success)
+        {
+            Nav.NavigateTo($"/products?message={Uri.EscapeDataString("Product deleted successfully.")}");
+        }
+        else
+        {
+            _showConfirm = false;
+            _errorMessage = "Failed to delete product. Please try again.";
+        }
+    }
+}

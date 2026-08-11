@@ -1,0 +1,143 @@
+@page "/products/edit/{id:int}"
+@rendermode InteractiveServer
+@using ProductCrud.Domain.DTOs
+@using ProductCrud.Blazor.Services
+@inject ProductApiService ApiService
+@inject NavigationManager Nav
+
+<PageTitle>Edit Product</PageTitle>
+
+<div class="page-header">
+    <h1>Edit Product</h1>
+    <a href="/products" class="btn btn-secondary">← Back to List</a>
+</div>
+
+@if (_loading)
+{
+    <div class="state-message">
+        <span class="spinner"></span>
+        Loading product...
+    </div>
+}
+else if (_notFound)
+{
+    <div class="alert alert-error">Product not found.</div>
+}
+else
+{
+    @if (_successMessage is not null)
+    {
+        <div class="alert alert-success">@_successMessage</div>
+    }
+
+    @if (_errorMessage is not null)
+    {
+        <div class="alert alert-error">@_errorMessage</div>
+    }
+
+    <div class="form-card">
+        <EditForm Model="_model" OnValidSubmit="HandleSubmit">
+            <DataAnnotationsValidator />
+            <ValidationSummary class="validation-summary" />
+
+            <div class="form-group">
+                <label for="name">Name <span class="required">*</span></label>
+                <InputText id="name" class="form-control" @bind-Value="_model.Name" />
+                <ValidationMessage For="@(() => _model.Name)" />
+            </div>
+
+            <div class="form-group">
+                <label for="description">Description</label>
+                <InputTextArea id="description" class="form-control" @bind-Value="_model.Description" rows="3" />
+                <ValidationMessage For="@(() => _model.Description)" />
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="price">Price <span class="required">*</span></label>
+                    <InputNumber id="price" class="form-control" @bind-Value="_model.Price" />
+                    <ValidationMessage For="@(() => _model.Price)" />
+                </div>
+
+                <div class="form-group">
+                    <label for="stock">Stock Quantity <span class="required">*</span></label>
+                    <InputNumber id="stock" class="form-control" @bind-Value="_model.StockQuantity" />
+                    <ValidationMessage For="@(() => _model.StockQuantity)" />
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="category">Category <span class="required">*</span></label>
+                <InputText id="category" class="form-control" @bind-Value="_model.Category" />
+                <ValidationMessage For="@(() => _model.Category)" />
+            </div>
+
+            <div class="form-group checkbox-group">
+                <label>
+                    <InputCheckbox id="isActive" @bind-Value="_model.IsActive" />
+                    Active
+                </label>
+            </div>
+
+            <div class="form-actions">
+                <a href="/products" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary" disabled="@_saving">
+                    @(_saving ? "Saving…" : "Save Changes")
+                </button>
+            </div>
+        </EditForm>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private UpdateProductDto _model = new();
+    private bool _loading = true;
+    private bool _notFound;
+    private bool _saving;
+    private string? _successMessage;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var product = await ApiService.GetProductAsync(Id);
+        _loading = false;
+
+        if (product is null)
+        {
+            _notFound = true;
+            return;
+        }
+
+        _model = new UpdateProductDto
+        {
+            Name = product.Name,
+            Description = product.Description,
+            Price = product.Price,
+            StockQuantity = product.StockQuantity,
+            Category = product.Category,
+            IsActive = product.IsActive
+        };
+    }
+
+    private async Task HandleSubmit()
+    {
+        _saving = true;
+        _errorMessage = null;
+
+        var updated = await ApiService.UpdateProductAsync(Id, _model);
+        _saving = false;
+
+        if (updated is not null)
+        {
+            _successMessage = "Product updated successfully.";
+            await Task.Delay(1000);
+            Nav.NavigateTo($"/products?message={Uri.EscapeDataString("Product updated successfully.")}");
+        }
+        else
+        {
+            _errorMessage = "Failed to update product. Please try again.";
+        }
+    }
+}

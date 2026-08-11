@@ -1,0 +1,6 @@
+@ProductCrud.API_HostAddress = http://localhost:5087
+
+GET {{ProductCrud.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

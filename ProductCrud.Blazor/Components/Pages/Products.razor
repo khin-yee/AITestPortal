@@ -1,0 +1,179 @@
+@page "/"
+@page "/products"
+@rendermode InteractiveServer
+@using ProductCrud.Domain.DTOs
+@using ProductCrud.Blazor.Services
+@inject ProductApiService ApiService
+@inject NavigationManager Nav
+
+<PageTitle>Products</PageTitle>
+
+<div class="page-header">
+    <h1>Products</h1>
+    <a href="/products/create" class="btn btn-primary">+ Create Product</a>
+</div>
+
+@if (_loading)
+{
+    <div class="state-message">
+        <span class="spinner"></span>
+        Loading products...
+    </div>
+}
+else if (_errorMessage is not null)
+{
+    <div class="alert alert-error">
+        <strong>Error:</strong> @_errorMessage
+        <button class="btn btn-sm" @onclick="LoadProducts">Try Again</button>
+    </div>
+}
+else if (_products.Count == 0)
+{
+    <div class="state-message empty">
+        No products found. <a href="/products/create">Create the first one!</a>
+    </div>
+}
+else
+{
+    @if (_successMessage is not null)
+    {
+        <div class="alert alert-success">@_successMessage</div>
+    }
+
+    <div class="table-wrapper">
+        <table class="products-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Name</th>
+                    <th>Description</th>
+                    <th>Price</th>
+                    <th>Stock</th>
+                    <th>Category</th>
+                    <th>Active</th>
+                    <th>Created</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var product in _products)
+                {
+                    <tr>
+                        <td>@product.Id</td>
+                        <td>@product.Name</td>
+                        <td>@(product.Description.Length > 50 ? product.Description[..50] + "…" : product.Description)</td>
+                        <td>$@product.Price.ToString("F2")</td>
+                        <td>@product.StockQuantity</td>
+                        <td><span class="badge">@product.Category</span></td>
+                        <td>
+                            @if (product.IsActive)
+                            {
+                                <span class="status active">Active</span>
+                            }
+                            else
+                            {
+                                <span class="status inactive">Inactive</span>
+                            }
+                        </td>
+                        <td>@product.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd")</td>
+                        <td>
+                            <div class="actions">
+                                <a href="/products/@product.Id" class="btn btn-sm btn-info">View</a>
+                                <a href="/products/edit/@product.Id" class="btn btn-sm btn-warning">Edit</a>
+                                <button class="btn btn-sm btn-danger"
+                                        @onclick="() => ConfirmDelete(product)">Delete</button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (_showConfirm)
+{
+    <div class="modal-overlay">
+        <div class="modal">
+            <h2>Confirm Deletion</h2>
+            <p>Are you sure you want to delete <strong>@_productToDelete?.Name</strong>?</p>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" @onclick="CancelDelete">Cancel</button>
+                <button class="btn btn-danger" @onclick="ExecuteDelete" disabled="@_deleting">
+                    @(_deleting ? "Deleting…" : "Delete")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<ProductDto> _products = [];
+    private bool _loading = true;
+    private string? _errorMessage;
+    private string? _successMessage;
+    private bool _showConfirm;
+    private bool _deleting;
+    private ProductDto? _productToDelete;
+
+    [SupplyParameterFromQuery]
+    private string? Message { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!string.IsNullOrEmpty(Message))
+            _successMessage = Uri.UnescapeDataString(Message);
+
+        await LoadProducts();
+    }
+
+    private async Task LoadProducts()
+    {
+        _loading = true;
+        _errorMessage = null;
+        try
+        {
+            _products = await ApiService.GetProductsAsync();
+        }
+        catch
+        {
+            _errorMessage = "Unable to load products. Please try again.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void ConfirmDelete(ProductDto product)
+    {
+        _productToDelete = product;
+        _showConfirm = true;
+    }
+
+    private void CancelDelete()
+    {
+        _showConfirm = false;
+        _productToDelete = null;
+    }
+
+    private async Task ExecuteDelete()
+    {
+        if (_productToDelete is null) return;
+        _deleting = true;
+        var success = await ApiService.DeleteProductAsync(_productToDelete.Id);
+        _deleting = false;
+        _showConfirm = false;
+
+        if (success)
+        {
+            _successMessage = $"Product '{_productToDelete.Name}' deleted successfully.";
+            _products.RemoveAll(p => p.Id == _productToDelete.Id);
+        }
+        else
+        {
+            _errorMessage = "Failed to delete product. Please try again.";
+        }
+        _productToDelete = null;
+    }
+}
