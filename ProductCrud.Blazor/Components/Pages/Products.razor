@@ -20,14 +20,14 @@
         Loading products...
     </div>
 }
-else if (_errorMessage is not null)
+else if (_errorMessage is not null && _products.Count == 0)
 {
     <div class="alert alert-error">
         <strong>Error:</strong> @_errorMessage
         <button class="btn btn-sm" @onclick="LoadProducts">Try Again</button>
     </div>
 }
-else if (_products.Count == 0)
+else if (!_loading && _products.Count == 0)
 {
     <div class="state-message empty">
         No products found. <a href="/products/create">Create the first one!</a>
@@ -38,6 +38,11 @@ else
     @if (_successMessage is not null)
     {
         <div class="alert alert-success">@_successMessage</div>
+    }
+
+    @if (_errorMessage is not null)
+    {
+        <div class="alert alert-error">@_errorMessage</div>
     }
 
     <div class="table-wrapper">
@@ -58,15 +63,16 @@ else
             <tbody>
                 @foreach (var product in _products)
                 {
+                    var currentProduct = product;
                     <tr>
-                        <td>@product.Id</td>
-                        <td>@product.Name</td>
-                        <td>@(product.Description.Length > 50 ? product.Description[..50] + "…" : product.Description)</td>
-                        <td>$@product.Price.ToString("F2")</td>
-                        <td>@product.StockQuantity</td>
-                        <td><span class="badge">@product.Category</span></td>
+                        <td>@currentProduct.Id</td>
+                        <td>@currentProduct.Name</td>
+                        <td>@(currentProduct.Description.Length > 50 ? currentProduct.Description[..50] + "…" : currentProduct.Description)</td>
+                        <td>$@currentProduct.Price.ToString("F2")</td>
+                        <td>@currentProduct.StockQuantity</td>
+                        <td><span class="badge">@currentProduct.Category</span></td>
                         <td>
-                            @if (product.IsActive)
+                            @if (currentProduct.IsActive)
                             {
                                 <span class="status active">Active</span>
                             }
@@ -75,13 +81,13 @@ else
                                 <span class="status inactive">Inactive</span>
                             }
                         </td>
-                        <td>@product.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd")</td>
+                        <td>@currentProduct.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd")</td>
                         <td>
                             <div class="actions">
-                                <a href="/products/@product.Id" class="btn btn-sm btn-info">View</a>
-                                <a href="/products/edit/@product.Id" class="btn btn-sm btn-warning">Edit</a>
+                                <a href="/products/@currentProduct.Id" class="btn btn-sm btn-info">View</a>
+                                <a href="/products/edit/@currentProduct.Id" class="btn btn-sm btn-warning">Edit</a>
                                 <button class="btn btn-sm btn-danger"
-                                        @onclick="() => ConfirmDelete(product)">Delete</button>
+                                        @onclick="@(() => ConfirmDelete(currentProduct))">Delete</button>
                             </div>
                         </td>
                     </tr>
@@ -91,13 +97,14 @@ else
     </div>
 }
 
+@* Delete Confirmation Modal — always rendered at root level *@
 @if (_showConfirm)
 {
-    <div class="modal-overlay">
-        <div class="modal">
+    <div class="confirm-overlay" @onclick:stopPropagation="true">
+        <div class="confirm-dialog" @onclick:stopPropagation="true">
             <h2>Confirm Deletion</h2>
             <p>Are you sure you want to delete <strong>@_productToDelete?.Name</strong>?</p>
-            <div class="modal-actions">
+            <div class="confirm-actions">
                 <button class="btn btn-secondary" @onclick="CancelDelete">Cancel</button>
                 <button class="btn btn-danger" @onclick="ExecuteDelete" disabled="@_deleting">
                     @(_deleting ? "Deleting…" : "Delete")
@@ -149,31 +156,43 @@ else
     {
         _productToDelete = product;
         _showConfirm = true;
+        StateHasChanged();
     }
 
     private void CancelDelete()
     {
         _showConfirm = false;
         _productToDelete = null;
+        StateHasChanged();
     }
 
     private async Task ExecuteDelete()
     {
         if (_productToDelete is null) return;
+
         _deleting = true;
-        var success = await ApiService.DeleteProductAsync(_productToDelete.Id);
+        StateHasChanged();
+
+        var productName = _productToDelete.Name;
+        var productId = _productToDelete.Id;
+
+        var success = await ApiService.DeleteProductAsync(productId);
+
         _deleting = false;
         _showConfirm = false;
+        _productToDelete = null;
 
         if (success)
         {
-            _successMessage = $"Product '{_productToDelete.Name}' deleted successfully.";
-            _products.RemoveAll(p => p.Id == _productToDelete.Id);
+            _successMessage = $"Product '{productName}' deleted successfully.";
+            _errorMessage = null;
+            _products.RemoveAll(p => p.Id == productId);
         }
         else
         {
             _errorMessage = "Failed to delete product. Please try again.";
         }
-        _productToDelete = null;
+
+        StateHasChanged();
     }
 }

@@ -235,6 +235,38 @@ a:hover { text-decoration: underline; }
     justify-content: flex-end;
 }
 
+/* Bootstrap defines .modal { display: none } — use confirm-* on product list */
+.confirm-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    animation: fadeIn .2s ease;
+}
+
+.confirm-dialog {
+    display: block;
+    position: relative;
+    background: var(--surface);
+    border-radius: 14px;
+    padding: 2rem;
+    width: 90%;
+    max-width: 420px;
+    box-shadow: var(--shadow-lg);
+}
+
+.confirm-dialog h2 { font-size: 1.2rem; margin-bottom: .75rem; }
+.confirm-dialog p  { color: var(--text-muted); margin-bottom: 1.5rem; }
+
+.confirm-actions {
+    display: flex;
+    gap: .75rem;
+    justify-content: flex-end;
+}
+
 /* ─── Forms ──────────────────────────────────────────────────────────────── */
 .form-card {
     background: var(--surface);

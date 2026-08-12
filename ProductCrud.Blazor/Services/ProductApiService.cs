@@ -88,7 +88,6 @@ public class ProductApiService
         }
     }
 
-    // ─── Internal response wrapper matching API ───────────────────────────────
     private sealed class ApiResponse<T>
     {
         public bool Success { get; set; }
