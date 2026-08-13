@@ -78,6 +78,19 @@ dotnet ef database update \
 
 ---
 
+## Authentication (Auth0)
+
+The portal and API are protected with Auth0:
+
+- **Blazor UI** — OpenID Connect login with cookie session
+- **Web API** — JWT Bearer token validation
+
+All product pages require login. Configure Auth0 before running:
+
+See **[AUTH0_SETUP.md](AUTH0_SETUP.md)** for dashboard setup, User Secrets, and testing steps.
+
+---
+
 ## Running the Application
 
 ### Restore & Build
@@ -115,11 +128,11 @@ Open: **http://localhost:5000/swagger**
 
 | Method | Route | Description |
 |---|---|---|
-| GET | /api/products | Get all products |
-| GET | /api/products/{id} | Get product by ID |
-| POST | /api/products | Create a new product |
-| PUT | /api/products/{id} | Update a product |
-| DELETE | /api/products/{id} | Delete a product |
+| GET | /api/products | Get all products (requires auth) |
+| GET | /api/products/{id} | Get product by ID (requires auth) |
+| POST | /api/products | Create a new product (requires auth) |
+| PUT | /api/products/{id} | Update a product (requires auth) |
+| DELETE | /api/products/{id} | Delete a product (requires auth) |
 
 ### Response envelope
 

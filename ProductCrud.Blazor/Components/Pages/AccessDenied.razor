@@ -1,0 +1,12 @@
+@page "/access-denied"
+@attribute [AllowAnonymous]
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+
+<PageTitle>Access Denied</PageTitle>
+
+<div class="state-message empty">
+    <h1>Access Denied</h1>
+    <p>You are signed in but do not have permission to view this page.</p>
+    <a href="/" class="btn btn-primary">Back to Products</a>
+</div>

@@ -1,0 +1,71 @@
+@page "/login"
+@attribute [AllowAnonymous]
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>Sign In</PageTitle>
+
+<div class="login-page">
+    <div class="login-card">
+        <div class="login-brand">🛒 ProductCrud</div>
+        <h1>Welcome Back</h1>
+        <p class="login-subtitle">Sign in to continue to the portal</p>
+
+        @if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            <div class="alert alert-error login-alert">@_errorMessage</div>
+        }
+
+        @if (_redirecting)
+        {
+            <div class="state-message">
+                <span class="spinner"></span>
+                Redirecting to Auth0...
+            </div>
+        }
+        else
+        {
+            <button class="btn btn-primary login-btn" @onclick="BeginLogin" disabled="@_checkingAuth">
+                Continue with Auth0
+            </button>
+        }
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")]
+    private string? Error { get; set; }
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    private string? ReturnUrl { get; set; }
+
+    private bool _redirecting;
+    private bool _checkingAuth = true;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!string.IsNullOrEmpty(Error))
+        {
+            _errorMessage = Uri.UnescapeDataString(Error);
+        }
+
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        if (authState.User.Identity?.IsAuthenticated == true)
+        {
+            Navigation.NavigateTo(string.IsNullOrWhiteSpace(ReturnUrl) ? "/" : ReturnUrl);
+            return;
+        }
+
+        _checkingAuth = false;
+    }
+
+    private void BeginLogin()
+    {
+        _redirecting = true;
+        var returnUrl = string.IsNullOrWhiteSpace(ReturnUrl) ? "/" : ReturnUrl;
+        Navigation.NavigateTo($"/Account/Login?returnUrl={Uri.EscapeDataString(returnUrl)}", forceLoad: true);
+    }
+}
