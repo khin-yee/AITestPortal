@@ -1,18 +1,21 @@
-<div class="top-row ps-3 navbar navbar-dark">
-    <div class="container-fluid">
-        <a class="navbar-brand" href="">🛒 ProductCrud</a>
-    </div>
-</div>
+<header class="app-navbar">
+    <div class="app-navbar-inner">
+        <a class="app-navbar-brand" href="/">ProductCrud</a>
 
-<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
+        <nav class="app-navbar-links">
+            <NavLink class="app-nav-link" href="/products">Products</NavLink>
+            <NavLink class="app-nav-link" href="/users">Users</NavLink>
+        </nav>
 
-<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
-    <nav class="flex-column">
-    
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="products">
-                <span class="bi bi-box-seam-fill" aria-hidden="true"></span> Products
-            </NavLink>
+        <div class="app-navbar-user">
+            <AuthorizeView>
+                <Authorized>
+                    <UserMenu />
+                </Authorized>
+                <NotAuthorized>
+                    <a href="/login" class="btn btn-sm btn-secondary">Sign In</a>
+                </NotAuthorized>
+            </AuthorizeView>
         </div>
-    </nav>
-</div>
+    </div>
+</header>

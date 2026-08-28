@@ -5,6 +5,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using ProductCrud.API.Configuration;
 using ProductCrud.API.Middleware;
+using ProductCrud.API.Services;
 using ProductCrud.Domain.Interfaces;
 using ProductCrud.Infrastructure.Data;
 using ProductCrud.Infrastructure.Repositories;
@@ -12,7 +13,10 @@ using ProductCrud.Service.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var auth0 = builder.Configuration.GetSection(Auth0Options.SectionName).Get<Auth0Options>()
+builder.Services.Configure<Auth0Options>(
+    builder.Configuration.GetSection(Auth0Options.SectionName));
+
+var auth0 = builder.Configuration.GetSection("Auth0").Get<Auth0Options>()
     ?? throw new InvalidOperationException("Auth0 configuration is missing.");
 
 // ─── Database ────────────────────────────────────────────────────────────────
@@ -22,6 +26,9 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 // ─── Dependency Injection ────────────────────────────────────────────────────
 builder.Services.AddScoped<IProductRepository, ProductRepository>();
 builder.Services.AddScoped<IProductService, ProductService>();
+builder.Services.AddHttpClient("Auth0Management");
+builder.Services.AddScoped<IUserManagementService, Auth0UserManagementService>();
+
 
 // ─── Authentication / Authorization ──────────────────────────────────────────
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

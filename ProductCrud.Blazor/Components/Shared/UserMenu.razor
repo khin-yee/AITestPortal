@@ -1,0 +1,8 @@
+<AuthorizeView>
+    <Authorized>
+        <span class="user-name" title="@(context.User.Identity?.Name)">
+            @(context.User.Identity?.Name ?? context.User.FindFirst("name")?.Value ?? context.User.FindFirst("Name")?.Value ?? "User")
+        </span>
+        <a href="/Account/Logout" class="btn btn-sm btn-secondary">Logout</a>
+    </Authorized>
+</AuthorizeView>

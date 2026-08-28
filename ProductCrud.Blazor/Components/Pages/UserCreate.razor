@@ -1,0 +1,87 @@
+@page "/users/create"
+@attribute [Authorize(Policy = "AdminOnly")]
+@rendermode InteractiveServer
+@using ProductCrud.Domain.DTOs
+@using ProductCrud.Blazor.Services
+@inject UserApiService ApiService
+@inject NavigationManager Nav
+
+<PageTitle>Create User</PageTitle>
+
+<div class="page-header">
+    <h1>Create User</h1>
+    <div class="page-header-actions">
+        <a href="/users" class="btn btn-secondary">← Back to Users</a>
+    </div>
+</div>
+
+<StatusAlert Message="@_errorMessage" Type="error" OnDismissed="@(() => _errorMessage = null)" />
+
+<div class="form-card">
+    <EditForm Model="_model" OnValidSubmit="HandleSubmit">
+        <DataAnnotationsValidator />
+
+        <div class="form-group">
+            <label for="email">Email <span class="required">*</span></label>
+            <InputText id="email" class="form-control" @bind-Value="_model.Email"
+                       placeholder="user@example.com" autocomplete="off" />
+            <ValidationMessage For="@(() => _model.Email)" />
+        </div>
+
+        <div class="form-group">
+            <label for="name">Full Name <span class="required">*</span></label>
+            <InputText id="name" class="form-control" @bind-Value="_model.Name"
+                       placeholder="John Smith" />
+            <ValidationMessage For="@(() => _model.Name)" />
+        </div>
+
+        <div class="form-group">
+            <label for="password">Password <span class="required">*</span></label>
+            <InputText id="password" type="password" class="form-control"
+                       @bind-Value="_model.Password" autocomplete="new-password" />
+            <small class="form-hint">Minimum 8 characters. The user can change this after first login.</small>
+            <ValidationMessage For="@(() => _model.Password)" />
+        </div>
+
+        <div class="form-group">
+            <label for="role">Role <span class="required">*</span></label>
+            <InputSelect id="role" class="form-control" @bind-Value="_model.Role">
+                <option value="Staff">Staff</option>
+                <option value="Admin">Admin</option>
+            </InputSelect>
+            <ValidationMessage For="@(() => _model.Role)" />
+        </div>
+
+        <div class="form-actions">
+            <a href="/users" class="btn btn-secondary">Cancel</a>
+            <button type="submit" class="btn btn-primary" disabled="@_saving">
+                @(_saving ? "Creating…" : "Create User")
+            </button>
+        </div>
+    </EditForm>
+</div>
+
+@code {
+    private readonly CreateUserDto _model = new();
+    private bool _saving;
+    private string? _errorMessage;
+
+    private async Task HandleSubmit()
+    {
+        _saving = true;
+        _errorMessage = null;
+
+        var (created, error) = await ApiService.CreateUserAsync(_model);
+
+        _saving = false;
+
+        if (created is not null)
+        {
+            Nav.NavigateTo($"/users?message={Uri.EscapeDataString($"User '{created.Name}' created successfully.")}");
+        }
+        else
+        {
+            _errorMessage = error ?? "Failed to create user. Please try again.";
+        }
+    }
+}

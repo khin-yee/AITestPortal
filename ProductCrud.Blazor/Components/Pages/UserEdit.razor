@@ -1,0 +1,170 @@
+@page "/users/edit/{Id}"
+@attribute [Authorize(Policy = "AdminOnly")]
+@rendermode InteractiveServer
+@using ProductCrud.Domain.DTOs
+@using ProductCrud.Blazor.Services
+@inject UserApiService ApiService
+@inject NavigationManager Nav
+
+<PageTitle>Edit User</PageTitle>
+
+<div class="page-header">
+    <h1>Edit User</h1>
+    <div class="page-header-actions">
+        <a href="/users" class="btn btn-secondary">← Back to Users</a>
+    </div>
+</div>
+
+<StatusAlert Message="@_errorMessage" Type="error" OnDismissed="@(() => _errorMessage = null)" />
+
+@if (_loading)
+{
+    <div class="state-message">
+        <span class="spinner"></span>
+        Loading user...
+    </div>
+}
+else if (_notFound)
+{
+    <div class="state-message empty">
+        User not found. <a href="/users">Back to list</a>
+    </div>
+}
+else
+{
+    <div class="form-card">
+        <div class="form-group readonly-group">
+            <label>Email</label>
+            <p class="form-readonly-value">@_email</p>
+        </div>
+
+        <EditForm Model="_model" OnValidSubmit="HandleSubmit">
+            <DataAnnotationsValidator />
+
+            <div class="form-group">
+                <label for="name">Full Name <span class="required">*</span></label>
+                <InputText id="name" class="form-control" @bind-Value="_model.Name" />
+                <ValidationMessage For="@(() => _model.Name)" />
+            </div>
+
+            <div class="form-group">
+                <label for="role">Role <span class="required">*</span></label>
+                <InputSelect id="role" class="form-control" @bind-Value="_model.Role">
+                    <option value="Staff">Staff</option>
+                    <option value="Admin">Admin</option>
+                </InputSelect>
+                <ValidationMessage For="@(() => _model.Role)" />
+            </div>
+
+            <div class="form-group">
+                <label>
+                    <InputCheckbox @bind-Value="_model.Blocked" />
+                    Block this user (prevent login)
+                </label>
+            </div>
+
+            <hr />
+            <h3 class="section-title">Change Password</h3>
+            <p class="form-hint">Leave blank to keep the current password.</p>
+
+            <div class="form-group">
+                <label for="newPassword">New Password</label>
+                <InputText id="newPassword" type="password" class="form-control"
+                           @bind-Value="_model.NewPassword" autocomplete="new-password" />
+                <small class="form-hint">Minimum 8 characters.</small>
+                <ValidationMessage For="@(() => _model.NewPassword)" />
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(_model.NewPassword))
+            {
+                <div class="form-group">
+                    <label for="confirmPassword">Confirm New Password <span class="required">*</span></label>
+                    <input id="confirmPassword" type="password" class="form-control"
+                           @bind="_confirmPassword" />
+                    @if (_passwordMismatch)
+                    {
+                        <span class="validation-message">Passwords do not match.</span>
+                    }
+                </div>
+            }
+
+            <div class="form-actions">
+                <a href="/users" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary" disabled="@_saving">
+                    @(_saving ? "Saving…" : "Save Changes")
+                </button>
+            </div>
+        </EditForm>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public string Id { get; set; } = string.Empty;
+
+    private readonly UpdateUserDto _model = new();
+    private string _email = string.Empty;
+    private string _confirmPassword = string.Empty;
+    private bool _loading = true;
+    private bool _notFound;
+    private bool _saving;
+    private bool _passwordMismatch;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var decodedId = Uri.UnescapeDataString(Id);
+        var user = await ApiService.GetUserAsync(decodedId);
+
+        if (user is null)
+        {
+            _notFound = true;
+        }
+        else
+        {
+            _model.Name = user.Name;
+            _model.Role = user.Roles.FirstOrDefault() ?? "Staff";
+            _model.Blocked = user.Blocked;
+            _email = user.Email;
+        }
+
+        _loading = false;
+    }
+
+    private async Task HandleSubmit()
+    {
+        _passwordMismatch = false;
+
+        // Validate password confirmation if a new password was entered
+        if (!string.IsNullOrWhiteSpace(_model.NewPassword))
+        {
+            if (_model.NewPassword != _confirmPassword)
+            {
+                _passwordMismatch = true;
+                return;
+            }
+        }
+        else
+        {
+            // Clear so the API ignores it
+            _model.NewPassword = null;
+        }
+
+        _saving = true;
+        _errorMessage = null;
+
+        var decodedId = Uri.UnescapeDataString(Id);
+        var (updated, error) = await ApiService.UpdateUserAsync(decodedId, _model);
+
+        _saving = false;
+
+        if (updated is not null)
+        {
+            Nav.NavigateTo($"/users?message={Uri.EscapeDataString($"User '{updated.Name}' updated successfully.")}");
+        }
+        else
+        {
+            _errorMessage = error ?? "Failed to update user. Please try again.";
+        }
+    }
+}

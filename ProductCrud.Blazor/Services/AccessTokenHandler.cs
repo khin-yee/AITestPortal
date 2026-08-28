@@ -1,29 +1,30 @@
 using System.Net.Http.Headers;
-using Microsoft.AspNetCore.Authentication;
 
 namespace ProductCrud.Blazor.Services;
 
 public class AccessTokenHandler : DelegatingHandler
 {
-    private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly IAccessTokenProvider _tokenProvider;
+    private readonly ILogger<AccessTokenHandler> _logger;
 
-    public AccessTokenHandler(IHttpContextAccessor httpContextAccessor)
+    public AccessTokenHandler(IAccessTokenProvider tokenProvider, ILogger<AccessTokenHandler> logger)
     {
-        _httpContextAccessor = httpContextAccessor;
+        _tokenProvider = tokenProvider;
+        _logger = logger;
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
-        var httpContext = _httpContextAccessor.HttpContext;
-        if (httpContext?.User.Identity?.IsAuthenticated == true)
+        var accessToken = await _tokenProvider.GetAccessTokenAsync();
+        if (!string.IsNullOrEmpty(accessToken))
         {
-            var accessToken = await httpContext.GetTokenAsync("access_token");
-            if (!string.IsNullOrEmpty(accessToken))
-            {
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-            }
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        }
+        else
+        {
+            _logger.LogWarning("No access token available for API request to {Url}.", request.RequestUri);
         }
 
         return await base.SendAsync(request, cancellationToken);

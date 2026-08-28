@@ -1,0 +1,60 @@
+@if (!string.IsNullOrEmpty(Message))
+{
+    <div class="status-alert @CssClass status-alert-auto" role="alert" @key="@_messageKey">@Message</div>
+}
+
+@implements IDisposable
+
+@code {
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public string Type { get; set; } = "success";
+    [Parameter] public int AutoDismissMs { get; set; } = 3500;
+    [Parameter] public EventCallback OnDismissed { get; set; }
+
+    private string _messageKey = Guid.NewGuid().ToString();
+    private CancellationTokenSource? _dismissCts;
+
+    private string CssClass => Type == "error" ? "status-alert-error" : "status-alert-success";
+
+    protected override void OnParametersSet()
+    {
+        if (string.IsNullOrEmpty(Message))
+        {
+            CancelTimer();
+            return;
+        }
+
+        _messageKey = $"{Type}:{Message}";
+        StartDismissTimer();
+    }
+
+    private void StartDismissTimer()
+    {
+        CancelTimer();
+        _dismissCts = new CancellationTokenSource();
+        _ = NotifyDismissedAsync(_dismissCts.Token);
+    }
+
+    private async Task NotifyDismissedAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(AutoDismissMs, cancellationToken);
+            if (OnDismissed.HasDelegate)
+                await OnDismissed.InvokeAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            // A new message replaced the current alert.
+        }
+    }
+
+    private void CancelTimer()
+    {
+        _dismissCts?.Cancel();
+        _dismissCts?.Dispose();
+        _dismissCts = null;
+    }
+
+    public void Dispose() => CancelTimer();
+}

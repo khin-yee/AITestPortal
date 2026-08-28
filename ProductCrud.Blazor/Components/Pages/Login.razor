@@ -1,71 +1,66 @@
 @page "/login"
 @attribute [AllowAnonymous]
-@rendermode InteractiveServer
-@using Microsoft.AspNetCore.Authorization
-@inject NavigationManager Navigation
-@inject AuthenticationStateProvider AuthenticationStateProvider
+@using Microsoft.AspNetCore.Antiforgery
+@inject IAntiforgery Antiforgery
 
 <PageTitle>Sign In</PageTitle>
 
 <div class="login-page">
     <div class="login-card">
-        <div class="login-brand">🛒 ProductCrud</div>
         <h1>Welcome Back</h1>
         <p class="login-subtitle">Sign in to continue to the portal</p>
 
         @if (!string.IsNullOrEmpty(_errorMessage))
         {
-            <div class="alert alert-error login-alert">@_errorMessage</div>
+            <StatusAlert Message="@_errorMessage" Type="error" OnDismissed="ClearErrorMessage" />
         }
 
-        @if (_redirecting)
-        {
-            <div class="state-message">
-                <span class="spinner"></span>
-                Redirecting to Auth0...
+        <form method="post" action="/Account/Login" class="login-form">
+            @if (_antiforgery is not null)
+            {
+                <input type="hidden" name="@_antiforgery.FormFieldName" value="@_antiforgery.RequestToken" />
+            }
+            <input type="hidden" name="ReturnUrl" value="@ReturnUrl" />
+
+            <div class="form-group login-field">
+                <label for="email">Email</label>
+                <input id="email" name="Email" type="email" class="form-control" autocomplete="username" required />
             </div>
-        }
-        else
-        {
-            <button class="btn btn-primary login-btn" @onclick="BeginLogin" disabled="@_checkingAuth">
-                Continue with Auth0
-            </button>
-        }
+
+            <div class="form-group login-field">
+                <label for="password">Password</label>
+                <input id="password" name="Password" type="password" class="form-control" autocomplete="current-password" required />
+            </div>
+
+            <button type="submit" class="btn btn-primary login-btn">Sign In</button>
+        </form>
     </div>
 </div>
 
 @code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
     [SupplyParameterFromQuery(Name = "error")]
     private string? Error { get; set; }
 
     [SupplyParameterFromQuery(Name = "returnUrl")]
     private string? ReturnUrl { get; set; }
 
-    private bool _redirecting;
-    private bool _checkingAuth = true;
     private string? _errorMessage;
+    private AntiforgeryTokenSet? _antiforgery;
 
-    protected override async Task OnInitializedAsync()
+    private void ClearErrorMessage() => _errorMessage = null;
+
+    protected override void OnInitialized()
     {
         if (!string.IsNullOrEmpty(Error))
-        {
             _errorMessage = Uri.UnescapeDataString(Error);
-        }
 
-        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
-        if (authState.User.Identity?.IsAuthenticated == true)
-        {
-            Navigation.NavigateTo(string.IsNullOrWhiteSpace(ReturnUrl) ? "/" : ReturnUrl);
-            return;
-        }
+        if (HttpContext?.User.Identity?.IsAuthenticated == true)
+            HttpContext.Response.Redirect(string.IsNullOrWhiteSpace(ReturnUrl) ? "/" : ReturnUrl);
 
-        _checkingAuth = false;
-    }
-
-    private void BeginLogin()
-    {
-        _redirecting = true;
-        var returnUrl = string.IsNullOrWhiteSpace(ReturnUrl) ? "/" : ReturnUrl;
-        Navigation.NavigateTo($"/Account/Login?returnUrl={Uri.EscapeDataString(returnUrl)}", forceLoad: true);
+        if (HttpContext is not null)
+            _antiforgery = Antiforgery.GetAndStoreTokens(HttpContext);
     }
 }

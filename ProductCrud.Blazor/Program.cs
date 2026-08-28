@@ -1,87 +1,40 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Authentication.OpenIdConnect;
-using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.AspNetCore.Mvc;
 using ProductCrud.Blazor.Components;
 using ProductCrud.Blazor.Configuration;
+using ProductCrud.Blazor.Models;
 using ProductCrud.Blazor.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var auth0 = builder.Configuration.GetSection(Auth0Options.SectionName).Get<Auth0Options>()
+builder.Services.Configure<Auth0Options>(
+    builder.Configuration.GetSection(Auth0Options.SectionName));
+
+var auth0 = builder.Configuration.GetSection("Auth0").Get<Auth0Options>()
     ?? throw new InvalidOperationException("Auth0 configuration is missing.");
 
 // ─── Razor Components (Interactive Server) ────────────────────────────────────
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents();
+    .AddInteractiveServerComponents()
+    .AddCircuitOptions(options => options.DetailedErrors = builder.Environment.IsDevelopment());
 
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IAccessTokenProvider, AccessTokenProvider>();
+builder.Services.AddScoped<LoginService>();
+builder.Services.AddHttpClient<Auth0LoginService>();
 
 // ─── Authentication / Authorization ──────────────────────────────────────────
-builder.Services.AddAuthentication(options =>
-{
-    options.DefaultAuthenticateScheme = CookieAuthenticationDefaults.AuthenticationScheme;
-    options.DefaultSignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
-    options.DefaultChallengeScheme = OpenIdConnectDefaults.AuthenticationScheme;
-})
-.AddCookie(options =>
-{
-    options.Cookie.HttpOnly = true;
-    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-    options.Cookie.SameSite = SameSiteMode.Lax;
-    options.LoginPath = "/login";
-    options.AccessDeniedPath = "/access-denied";
-})
-.AddOpenIdConnect(options =>
-{
-    options.Authority = auth0.Authority;
-    options.ClientId = auth0.ClientId;
-    options.ClientSecret = auth0.ClientSecret;
-    options.ResponseType = OpenIdConnectResponseType.Code;
-    options.CallbackPath = "/callback";
-    options.SignedOutCallbackPath = "/signout-callback-oidc";
-    options.SaveTokens = true;
-    options.GetClaimsFromUserInfoEndpoint = true;
-    options.MapInboundClaims = false;
-
-    options.Scope.Clear();
-    options.Scope.Add("openid");
-    options.Scope.Add("profile");
-    options.Scope.Add("email");
-
-    options.TokenValidationParameters.NameClaimType = "name";
-
-    options.Events = new OpenIdConnectEvents
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
     {
-        OnRedirectToIdentityProvider = context =>
-        {
-            if (!string.IsNullOrEmpty(auth0.Audience))
-            {
-                context.ProtocolMessage.SetParameter("audience", auth0.Audience);
-            }
-
-            return Task.CompletedTask;
-        },
-        OnRedirectToIdentityProviderForSignOut = context =>
-        {
-            var returnTo = context.Properties.RedirectUri ?? "/";
-            var logoutUri =
-                $"https://{auth0.Domain}/v2/logout?client_id={auth0.ClientId}&returnTo={Uri.EscapeDataString(returnTo)}";
-
-            context.Response.Redirect(logoutUri);
-            context.HandleResponse();
-            return Task.CompletedTask;
-        },
-        OnRemoteFailure = context =>
-        {
-            var message = context.Failure?.Message ?? "Authentication failed.";
-            context.Response.Redirect($"/login?error={Uri.EscapeDataString(message)}");
-            context.HandleResponse();
-            return Task.CompletedTask;
-        }
-    };
-});
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.LoginPath = "/login";
+        options.AccessDeniedPath = "/access-denied";
+    });
 
 builder.Services.AddAuthorization(options =>
 {
@@ -93,6 +46,12 @@ builder.Services.AddAuthorization(options =>
 var apiBaseUrl = builder.Configuration["ApiBaseUrl"] ?? "http://localhost:5000";
 builder.Services.AddTransient<AccessTokenHandler>();
 builder.Services.AddHttpClient<ProductApiService>(client =>
+{
+    client.BaseAddress = new Uri(apiBaseUrl);
+})
+.AddHttpMessageHandler<AccessTokenHandler>();
+
+builder.Services.AddHttpClient<UserApiService>(client =>
 {
     client.BaseAddress = new Uri(apiBaseUrl);
 })
@@ -111,20 +70,34 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
 
-app.MapGet("/Account/Login", async (HttpContext context, string? returnUrl) =>
+app.MapPost("/Account/Login", async (
+    HttpContext context,
+    LoginService loginService,
+    [FromForm] LoginModel model,
+    [FromForm] string? returnUrl) =>
 {
-    var redirectUri = string.IsNullOrWhiteSpace(returnUrl) ? "/" : returnUrl;
-    await context.ChallengeAsync(
-        OpenIdConnectDefaults.AuthenticationScheme,
-        new AuthenticationProperties { RedirectUri = redirectUri });
+    if (string.IsNullOrWhiteSpace(model.Email) || string.IsNullOrWhiteSpace(model.Password))
+    {
+        context.Response.Redirect($"/login?error={Uri.EscapeDataString("Email and password are required.")}");
+        return;
+    }
+
+    var (success, error) = await loginService.SignInAsync(model, returnUrl);
+    if (!success)
+    {
+        var errorQuery = Uri.EscapeDataString(error ?? "Sign in failed.");
+        var returnQuery = Uri.EscapeDataString(returnUrl ?? "/");
+        context.Response.Redirect($"/login?error={errorQuery}&returnUrl={returnQuery}");
+        return;
+    }
+
+    context.Response.Redirect(string.IsNullOrWhiteSpace(returnUrl) ? "/" : returnUrl);
 }).AllowAnonymous();
 
 app.MapGet("/Account/Logout", async (HttpContext context) =>
 {
     await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-    await context.SignOutAsync(
-        OpenIdConnectDefaults.AuthenticationScheme,
-        new AuthenticationProperties { RedirectUri = "/" });
+    context.Response.Redirect("/login");
 }).RequireAuthorization();
 
 app.MapRazorComponents<App>()

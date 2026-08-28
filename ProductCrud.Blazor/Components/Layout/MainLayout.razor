@@ -1,15 +1,9 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
+
+<AccessTokenInitializer />
 
 <div class="page">
-    <AuthorizeView>
-        <Authorized>
-            <div class="auth-bar">
-                <span class="user-name">@(context.User.Identity?.Name ?? context.User.FindFirst("email")?.Value ?? "User")</span>
-                <a href="/Account/Logout" class="btn btn-sm btn-secondary">Logout</a>
-            </div>
-        </Authorized>
-    </AuthorizeView>
-
+    <NavMenu />
     <main>
         <article class="content">
             @Body

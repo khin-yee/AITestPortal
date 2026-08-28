@@ -1,0 +1,52 @@
+@using Microsoft.AspNetCore.Authentication
+@using ProductCrud.Blazor.Services
+@inject IAccessTokenProvider TokenProvider
+@inject PersistentComponentState ApplicationState
+@implements IDisposable
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private PersistingComponentStateSubscription _subscription;
+    private string? _tokenToPersist;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Register the persisting callback FIRST — it runs at end of SSR phase
+        _subscription = ApplicationState.RegisterOnPersisting(PersistTokenAsync);
+
+        // ── Interactive (SignalR) phase ───────────────────────────────────────
+        // HttpContext is null here. Restore the token that was persisted during SSR.
+        if (ApplicationState.TryTakeFromJson<string>("access_token", out var persistedToken)
+            && !string.IsNullOrEmpty(persistedToken))
+        {
+            TokenProvider.SetAccessToken(persistedToken);
+            return;
+        }
+
+        // ── SSR (pre-render) phase ────────────────────────────────────────────
+        // HttpContext is available. Read the token from the auth cookie.
+        if (HttpContext?.User.Identity?.IsAuthenticated == true)
+        {
+            var token = await HttpContext.GetTokenAsync("access_token");
+            if (!string.IsNullOrEmpty(token))
+            {
+                _tokenToPersist = token;          // saved so PersistTokenAsync can use it
+                TokenProvider.SetAccessToken(token);
+            }
+        }
+    }
+
+    // Called by the framework at the end of SSR before the HTML is sent.
+    // Embeds the token in the page so the interactive circuit can restore it.
+    private Task PersistTokenAsync()
+    {
+        if (!string.IsNullOrEmpty(_tokenToPersist))
+            ApplicationState.PersistAsJson("access_token", _tokenToPersist);
+
+        return Task.CompletedTask;
+    }
+
+    public void Dispose() => _subscription.Dispose();
+}

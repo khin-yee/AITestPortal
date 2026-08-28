@@ -22,14 +22,11 @@
 }
 else if (_product is null)
 {
-    <div class="alert alert-error">Product not found.</div>
+    <StatusAlert Message="Product not found." Type="error" />
 }
 else
 {
-    @if (_errorMessage is not null)
-    {
-        <div class="alert alert-error">@_errorMessage</div>
-    }
+    <StatusAlert Message="@_errorMessage" Type="error" OnDismissed="ClearErrorMessage" />
 
     <div class="detail-card">
         <div class="detail-row">
@@ -111,6 +108,8 @@ else
     private bool _deleting;
     private string? _errorMessage;
 
+    private void ClearErrorMessage() => _errorMessage = null;
+
     protected override async Task OnInitializedAsync()
     {
         _product = await ApiService.GetProductAsync(Id);
@@ -128,7 +127,7 @@ else
 
         if (success)
         {
-            Nav.NavigateTo($"/products?message={Uri.EscapeDataString("Product deleted successfully.")}");
+            Nav.NavigateTo($"/products?message={Uri.EscapeDataString("Product deleted successfully.")}", forceLoad: true);
         }
         else
         {

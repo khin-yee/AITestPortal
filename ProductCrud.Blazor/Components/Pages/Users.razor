@@ -1,0 +1,190 @@
+@page "/users"
+@attribute [Authorize(Policy = "AdminOnly")]
+@rendermode InteractiveServer
+@using ProductCrud.Domain.DTOs
+@using ProductCrud.Blazor.Services
+@inject UserApiService ApiService
+@inject NavigationManager Nav
+
+<PageTitle>User Management</PageTitle>
+
+<div class="page-header">
+    <h1>User Management</h1>
+    <div class="page-header-actions">
+        <a href="/users/create" class="btn btn-primary">+ Create User</a>
+    </div>
+</div>
+
+<StatusAlert Message="@_successMessage" Type="success" OnDismissed="@(() => _successMessage = null)" />
+<StatusAlert Message="@_errorMessage" Type="error" OnDismissed="@(() => _errorMessage = null)" />
+
+@if (_loading)
+{
+    <div class="state-message">
+        <span class="spinner"></span>
+        Loading users...
+    </div>
+}
+else if (_users.Count == 0)
+{
+    <div class="state-message empty">
+        No users found. <a href="/users/create">Create the first one!</a>
+    </div>
+}
+else
+{
+    <div class="table-wrapper">
+        <table class="products-table">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var user in _users)
+                {
+                    var currentUser = user;
+                    <tr>
+                        <td>@currentUser.Name</td>
+                        <td>@currentUser.Email</td>
+                        <td>
+                            @if (currentUser.Roles.Count > 0)
+                            {
+                                @foreach (var role in currentUser.Roles)
+                                {
+                                    <span class="badge">@role</span>
+                                }
+                            }
+                            else
+                            {
+                                <span class="badge">Staff</span>
+                            }
+                        </td>
+                        <td>
+                            @if (currentUser.Blocked)
+                            {
+                                <span class="status inactive">Blocked</span>
+                            }
+                            else
+                            {
+                                <span class="status active">Active</span>
+                            }
+                        </td>
+                        <td>@currentUser.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd")</td>
+                        <td>
+                            <div class="actions">
+                                <a href="/users/edit/@Uri.EscapeDataString(currentUser.Id)"
+                                   class="btn btn-sm btn-warning">Edit</a>
+                                <button class="btn btn-sm btn-danger"
+                                        @onclick="@(() => ConfirmDelete(currentUser))">Delete</button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (_showConfirm)
+{
+    <div class="confirm-overlay" @onclick:stopPropagation="true">
+        <div class="confirm-dialog" @onclick:stopPropagation="true">
+            <h2>Confirm Deletion</h2>
+            <p>Are you sure you want to delete <strong>@_userToDelete?.Name</strong> (@_userToDelete?.Email)?</p>
+            <p class="text-muted">This will permanently delete the user from Auth0.</p>
+            <div class="confirm-actions">
+                <button class="btn btn-secondary" @onclick="CancelDelete">Cancel</button>
+                <button class="btn btn-danger" @onclick="ExecuteDelete" disabled="@_deleting">
+                    @(_deleting ? "Deleting…" : "Delete")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<UserDto> _users = [];
+    private bool _loading = true;
+    private string? _errorMessage;
+    private string? _successMessage;
+    private bool _showConfirm;
+    private bool _deleting;
+    private UserDto? _userToDelete;
+
+    [SupplyParameterFromQuery]
+    private string? Message { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!string.IsNullOrEmpty(Message))
+            _successMessage = Uri.UnescapeDataString(Message);
+        await LoadUsers();
+    }
+
+    private async Task LoadUsers()
+    {
+        _loading = true;
+        try
+        {
+            _users = await ApiService.GetUsersAsync();
+            _errorMessage = null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            _errorMessage = "Your session may have expired — please sign out and back in.";
+        }
+        catch
+        {
+            _errorMessage = "Unable to load users. Please try again.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void ConfirmDelete(UserDto user)
+    {
+        _userToDelete = user;
+        _showConfirm = true;
+    }
+
+    private void CancelDelete()
+    {
+        _showConfirm = false;
+        _userToDelete = null;
+    }
+
+    private async Task ExecuteDelete()
+    {
+        if (_userToDelete is null) return;
+
+        _deleting = true;
+        _errorMessage = null;
+
+        var userName = _userToDelete.Name;
+        var userId = _userToDelete.Id;
+
+        var success = await ApiService.DeleteUserAsync(userId);
+
+        _deleting = false;
+        _showConfirm = false;
+        _userToDelete = null;
+
+        if (success)
+        {
+            _successMessage = $"User '{userName}' deleted successfully.";
+            _users.RemoveAll(u => u.Id == userId);
+        }
+        else
+        {
+            _errorMessage = "Failed to delete user. Please try again.";
+        }
+    }
+}

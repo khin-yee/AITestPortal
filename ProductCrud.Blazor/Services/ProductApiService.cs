@@ -18,8 +18,25 @@ public class ProductApiService
     {
         try
         {
-            var response = await _httpClient.GetFromJsonAsync<ApiResponse<List<ProductDto>>>("api/products");
+            var httpResponse = await _httpClient.GetAsync("http://localhost:5000/api/Products");
+            if (httpResponse.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            {
+                _logger.LogWarning("API returned 401 Unauthorized when fetching products.");
+                throw new UnauthorizedAccessException("Unable to load products. Please sign in again.");
+            }
+
+            if (!httpResponse.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("API returned {StatusCode} when fetching products.", httpResponse.StatusCode);
+                return [];
+            }
+
+            var response = await httpResponse.Content.ReadFromJsonAsync<ApiResponse<List<ProductDto>>>();
             return response?.Data ?? [];
+        }
+        catch (UnauthorizedAccessException)
+        {
+            throw;
         }
         catch (Exception ex)
         {

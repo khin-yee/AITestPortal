@@ -8,6 +8,7 @@ public class Auth0Options
     public string ClientId { get; set; } = string.Empty;
     public string ClientSecret { get; set; } = string.Empty;
     public string Audience { get; set; } = string.Empty;
+    public string Connection { get; set; } = "Username-Password-Authentication";
 
     public string Authority => $"https://{Domain}/";
 }

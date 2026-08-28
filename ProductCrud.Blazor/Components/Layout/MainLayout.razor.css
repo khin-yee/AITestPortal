@@ -1,11 +1,17 @@
-/* Scoped layout overrides — keep column layout; auth bar lives in app.css */
-
 .page {
+    display: flex;
+    flex-direction: column;
+}
+
+::deep .app-navbar {
     display: block;
+    width: 100%;
+    background: linear-gradient(135deg, #6366f1, #4f46e5);
+    color: #fff;
 }
 
 main {
-    display: block;
+    flex: 1;
 }
 
 #blazor-error-ui {

@@ -68,6 +68,21 @@ Alternatively:
 
 The **Audience** in `appsettings.json` must exactly match the API **Identifier**.
 
+### Enable custom login (Resource Owner Password Grant)
+
+The portal uses a **custom login page** (not Auth0 Universal Login). Auth0 validates email/password via the backend token API.
+
+1. **Applications** → your **Regular Web Application** → **Settings**.
+2. Scroll to **Advanced Settings** → **Grant Types**.
+3. Enable **Password**.
+4. Save changes.
+5. **Authentication** → **Database** → ensure **Username-Password-Authentication** is enabled.
+6. Create a test user under **User Management** → **Users** if needed.
+
+Set `Connection` in `appsettings.json` to match your Auth0 database connection name (default: `Username-Password-Authentication`).
+
+> **Note:** Password grant is intended for trusted first-party apps with a custom login UI. Do not expose the client secret in browser code.
+
 ---
 
 ## 3. Local Configuration

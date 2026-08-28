@@ -22,19 +22,11 @@
 }
 else if (_notFound)
 {
-    <div class="alert alert-error">Product not found.</div>
+    <StatusAlert Message="Product not found." Type="error" />
 }
 else
 {
-    @if (_successMessage is not null)
-    {
-        <div class="alert alert-success">@_successMessage</div>
-    }
-
-    @if (_errorMessage is not null)
-    {
-        <div class="alert alert-error">@_errorMessage</div>
-    }
+    <StatusAlert Message="@_errorMessage" Type="error" OnDismissed="ClearErrorMessage" />
 
     <div class="form-card">
         <EditForm Model="_model" OnValidSubmit="HandleSubmit">
@@ -97,8 +89,9 @@ else
     private bool _loading = true;
     private bool _notFound;
     private bool _saving;
-    private string? _successMessage;
     private string? _errorMessage;
+
+    private void ClearErrorMessage() => _errorMessage = null;
 
     protected override async Task OnInitializedAsync()
     {
@@ -132,9 +125,7 @@ else
 
         if (updated is not null)
         {
-            _successMessage = "Product updated successfully.";
-            await Task.Delay(1000);
-            Nav.NavigateTo($"/products?message={Uri.EscapeDataString("Product updated successfully.")}");
+            Nav.NavigateTo($"/products?message={Uri.EscapeDataString("Product updated successfully.")}", forceLoad: true);
         }
         else
         {

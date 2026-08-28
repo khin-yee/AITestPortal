@@ -11,8 +11,17 @@
 
 <div class="page-header">
     <h1>Products</h1>
-    <a href="/products/create" class="btn btn-primary">+ Create Product</a>
+    <div class="page-header-actions">
+        <AuthorizeView Policy="AdminOnly">
+            <Authorized>
+                <a href="/products/create" class="btn btn-primary">+ Create Product</a>
+            </Authorized>
+        </AuthorizeView>
+    </div>
 </div>
+
+<StatusAlert Message="@_successMessage" Type="success" OnDismissed="ClearSuccessMessage" />
+<StatusAlert Message="@_errorMessage" Type="error" OnDismissed="ClearErrorMessage" />
 
 @if (_loading)
 {
@@ -21,14 +30,7 @@
         Loading products...
     </div>
 }
-else if (_errorMessage is not null && _products.Count == 0)
-{
-    <div class="alert alert-error">
-        <strong>Error:</strong> @_errorMessage
-        <button class="btn btn-sm" @onclick="LoadProducts">Try Again</button>
-    </div>
-}
-else if (!_loading && _products.Count == 0)
+else if (_products.Count == 0)
 {
     <div class="state-message empty">
         No products found. <a href="/products/create">Create the first one!</a>
@@ -36,16 +38,6 @@ else if (!_loading && _products.Count == 0)
 }
 else
 {
-    @if (_successMessage is not null)
-    {
-        <div class="alert alert-success">@_successMessage</div>
-    }
-
-    @if (_errorMessage is not null)
-    {
-        <div class="alert alert-error">@_errorMessage</div>
-    }
-
     <div class="table-wrapper">
         <table class="products-table">
             <thead>
@@ -86,9 +78,13 @@ else
                         <td>
                             <div class="actions">
                                 <a href="/products/@currentProduct.Id" class="btn btn-sm btn-info">View</a>
-                                <a href="/products/edit/@currentProduct.Id" class="btn btn-sm btn-warning">Edit</a>
-                                <button class="btn btn-sm btn-danger"
-                                        @onclick="@(() => ConfirmDelete(currentProduct))">Delete</button>
+                                <AuthorizeView Policy="AdminOnly">
+                                    <Authorized>
+                                        <a href="/products/edit/@currentProduct.Id" class="btn btn-sm btn-warning">Edit</a>
+                                        <button class="btn btn-sm btn-danger"
+                                                @onclick="@(() => ConfirmDelete(currentProduct))">Delete</button>
+                                    </Authorized>
+                                </AuthorizeView>
                             </div>
                         </td>
                     </tr>
@@ -98,7 +94,6 @@ else
     </div>
 }
 
-@* Delete Confirmation Modal — always rendered at root level *@
 @if (_showConfirm)
 {
     <div class="confirm-overlay" @onclick:stopPropagation="true">
@@ -129,19 +124,41 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        if (!string.IsNullOrEmpty(Message))
-            _successMessage = Uri.UnescapeDataString(Message);
-
+        ApplyQueryMessage();
         await LoadProducts();
     }
+
+    protected override void OnParametersSet()
+    {
+        ApplyQueryMessage();
+    }
+
+    private void ApplyQueryMessage()
+    {
+        if (!string.IsNullOrEmpty(Message))
+            _successMessage = Uri.UnescapeDataString(Message);
+    }
+
+    private void ClearSuccessMessage()
+    {
+        _successMessage = null;
+        if (!string.IsNullOrEmpty(Message))
+            Nav.NavigateTo("/products", replace: true);
+    }
+
+    private void ClearErrorMessage() => _errorMessage = null;
 
     private async Task LoadProducts()
     {
         _loading = true;
-        _errorMessage = null;
         try
         {
             _products = await ApiService.GetProductsAsync();
+            _errorMessage = null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            _errorMessage = "Unable to load products. Your session may have expired — try logging out and back in.";
         }
         catch
         {
@@ -157,14 +174,12 @@ else
     {
         _productToDelete = product;
         _showConfirm = true;
-        StateHasChanged();
     }
 
     private void CancelDelete()
     {
         _showConfirm = false;
         _productToDelete = null;
-        StateHasChanged();
     }
 
     private async Task ExecuteDelete()
@@ -172,7 +187,7 @@ else
         if (_productToDelete is null) return;
 
         _deleting = true;
-        StateHasChanged();
+        _errorMessage = null;
 
         var productName = _productToDelete.Name;
         var productId = _productToDelete.Id;
@@ -186,14 +201,11 @@ else
         if (success)
         {
             _successMessage = $"Product '{productName}' deleted successfully.";
-            _errorMessage = null;
             _products.RemoveAll(p => p.Id == productId);
         }
         else
         {
             _errorMessage = "Failed to delete product. Please try again.";
         }
-
-        StateHasChanged();
     }
 }
