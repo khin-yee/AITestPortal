@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using ProductCrud.Blazor.Models;
@@ -115,17 +116,34 @@ public class LoginService
             }
         }
 
-        // Also parse permissions from access token (Auth0 returns them there)
+        // Also parse permissions and roles from the access token (Auth0 RBAC lives there)
         if (!string.IsNullOrEmpty(tokens.AccessToken))
         {
             var handler = new JwtSecurityTokenHandler();
             if (handler.CanReadToken(tokens.AccessToken))
             {
-                foreach (var claim in handler.ReadJwtToken(tokens.AccessToken).Claims
-                             .Where(c => c.Type == "permissions"))
+                foreach (var claim in handler.ReadJwtToken(tokens.AccessToken).Claims)
                 {
-                    if (!allClaims.Any(existing => existing.Type == "permissions" && existing.Value == claim.Value))
-                        allClaims.Add(claim);
+                    if (claim.Type is "permissions" or "permission")
+                    {
+                        foreach (var permission in SplitClaimValues(claim.Value))
+                        {
+                            if (!allClaims.Any(existing => existing.Type == "permissions" && existing.Value == permission))
+                                allClaims.Add(new Claim("permissions", permission));
+                        }
+                    }
+                    else if (IsRoleClaim(claim.Type))
+                    {
+                        foreach (var role in SplitClaimValues(claim.Value))
+                        {
+                            allClaims.Add(new Claim(ClaimTypes.Role, role));
+                            if (string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase)
+                                && !allClaims.Any(c => c.Type == "permissions" && c.Value == "admin:access"))
+                            {
+                                allClaims.Add(new Claim("permissions", "admin:access"));
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -146,5 +164,39 @@ public class LoginService
 
         // Merge: typed claims + all permissions
         return [.. claimsByType.Values, .. allClaims];
+    }
+
+    private static bool IsRoleClaim(string type) =>
+        type is "roles" or "role"
+        || type == ClaimTypes.Role
+        || type.EndsWith("/roles", StringComparison.OrdinalIgnoreCase);
+
+    private static IEnumerable<string> SplitClaimValues(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            yield break;
+
+        var trimmed = value.Trim();
+        if (trimmed.StartsWith('['))
+        {
+            string[]? items = null;
+            try
+            {
+                items = JsonSerializer.Deserialize<string[]>(trimmed);
+            }
+            catch (JsonException)
+            {
+                // fall through to treating the raw value as a single claim
+            }
+
+            if (items is not null)
+            {
+                foreach (var item in items.Where(v => !string.IsNullOrWhiteSpace(v)))
+                    yield return item;
+                yield break;
+            }
+        }
+
+        yield return value;
     }
 }

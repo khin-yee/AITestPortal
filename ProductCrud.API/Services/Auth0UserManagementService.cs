@@ -14,6 +14,9 @@ namespace ProductCrud.API.Services;
 /// </summary>
 public class Auth0UserManagementService : IUserManagementService
 {
+    public const string AdminRoleName = "Admin";
+    public const string AdminPermission = "admin:access";
+
     private readonly HttpClient _httpClient;
     private readonly Auth0Options _auth0;
     private readonly ILogger<Auth0UserManagementService> _logger;
@@ -92,13 +95,7 @@ public class Auth0UserManagementService : IUserManagementService
         var created = await response.Content.ReadFromJsonAsync<Auth0UserJson>()
                       ?? throw new InvalidOperationException("Auth0 did not return the created user.");
 
-        // 2. Assign role
-        if (!string.IsNullOrWhiteSpace(dto.Role))
-        {
-            var roleId = await GetRoleIdAsync(dto.Role, token);
-            if (roleId is not null)
-                await AssignRoleAsync(created.UserId!, roleId, token);
-        }
+        await ApplyRoleAndPermissionsAsync(created.UserId!, dto.Role, token);
 
         created.Roles = string.IsNullOrWhiteSpace(dto.Role) ? [] : [dto.Role];
         return MapToDto(created);
@@ -129,7 +126,6 @@ public class Auth0UserManagementService : IUserManagementService
         var updated = await response.Content.ReadFromJsonAsync<Auth0UserJson>()
                       ?? throw new InvalidOperationException("Auth0 did not return the updated user.");
 
-        // 2. Update role: remove all current roles, then assign new one
         await ReplaceUserRoleAsync(id, dto.Role, token);
 
         updated.Roles = string.IsNullOrWhiteSpace(dto.Role) ? [] : [dto.Role];
@@ -203,6 +199,24 @@ public class Auth0UserManagementService : IUserManagementService
         return user;
     }
 
+    private async Task ApplyRoleAndPermissionsAsync(string userId, string roleName, string token)
+    {
+        if (string.IsNullOrWhiteSpace(roleName))
+        {
+            await SetUserAdminPermissionAsync(userId, grant: false, token);
+            return;
+        }
+
+        var roleId = await GetOrCreateRoleIdAsync(roleName, token);
+        await AssignRoleAsync(userId, roleId, token);
+
+        var isAdmin = string.Equals(roleName, AdminRoleName, StringComparison.OrdinalIgnoreCase);
+        if (isAdmin)
+            await EnsureAdminPermissionOnRoleAsync(roleId, token);
+
+        await SetUserAdminPermissionAsync(userId, grant: isAdmin, token);
+    }
+
     private async Task<string?> GetRoleIdAsync(string roleName, string token)
     {
         var response = await _httpClient.SendAsync(
@@ -213,6 +227,36 @@ public class Auth0UserManagementService : IUserManagementService
         return roles.FirstOrDefault(r => string.Equals(r.Name, roleName, StringComparison.OrdinalIgnoreCase))?.Id;
     }
 
+    private async Task<string> GetOrCreateRoleIdAsync(string roleName, string token)
+    {
+        var existing = await GetRoleIdAsync(roleName, token);
+        if (!string.IsNullOrEmpty(existing))
+            return existing;
+
+        var request = BuildRequest(HttpMethod.Post, "api/v2/roles", token);
+        request.Content = JsonContent.Create(new
+        {
+            name = roleName,
+            description = string.Equals(roleName, AdminRoleName, StringComparison.OrdinalIgnoreCase)
+                ? "Portal administrator"
+                : $"{roleName} portal user"
+        });
+
+        var response = await _httpClient.SendAsync(request);
+        if (!response.IsSuccessStatusCode)
+        {
+            var body = await response.Content.ReadAsStringAsync();
+            throw new InvalidOperationException(
+                $"Could not create Auth0 role '{roleName}' ({(int)response.StatusCode}): {body}");
+        }
+
+        var created = await response.Content.ReadFromJsonAsync<Auth0RoleJson>();
+        if (string.IsNullOrEmpty(created?.Id))
+            throw new InvalidOperationException($"Auth0 did not return an id for role '{roleName}'.");
+
+        return created.Id;
+    }
+
     private async Task AssignRoleAsync(string userId, string roleId, string token)
     {
         var request = BuildRequest(HttpMethod.Post,
@@ -220,14 +264,68 @@ public class Auth0UserManagementService : IUserManagementService
         request.Content = JsonContent.Create(new { roles = new[] { roleId } });
         var response = await _httpClient.SendAsync(request);
         if (!response.IsSuccessStatusCode)
-            _logger.LogWarning("Failed to assign role {RoleId} to user {UserId}", roleId, userId);
+        {
+            var body = await response.Content.ReadAsStringAsync();
+            throw new InvalidOperationException(
+                $"Failed to assign Auth0 role to user ({(int)response.StatusCode}): {body}");
+        }
     }
+
+    private async Task EnsureAdminPermissionOnRoleAsync(string roleId, string token)
+    {
+        var request = BuildRequest(HttpMethod.Post,
+            $"api/v2/roles/{Uri.EscapeDataString(roleId)}/permissions", token);
+        request.Content = JsonContent.Create(AdminPermissionPayload());
+        var response = await _httpClient.SendAsync(request);
+        if (!response.IsSuccessStatusCode)
+        {
+            var body = await response.Content.ReadAsStringAsync();
+            _logger.LogWarning(
+                "Could not attach {Permission} to Admin role ({Status}): {Body}",
+                AdminPermission, (int)response.StatusCode, body);
+        }
+    }
+
+    private async Task SetUserAdminPermissionAsync(string userId, bool grant, string token)
+    {
+        var request = BuildRequest(
+            grant ? HttpMethod.Post : HttpMethod.Delete,
+            $"api/v2/users/{Uri.EscapeDataString(userId)}/permissions",
+            token);
+        request.Content = JsonContent.Create(AdminPermissionPayload());
+        var response = await _httpClient.SendAsync(request);
+        if (!response.IsSuccessStatusCode)
+        {
+            var body = await response.Content.ReadAsStringAsync();
+            var action = grant ? "grant" : "revoke";
+            if (grant)
+            {
+                throw new InvalidOperationException(
+                    $"Failed to {action} {AdminPermission} for the new admin ({(int)response.StatusCode}): {body}");
+            }
+
+            _logger.LogWarning(
+                "Could not {Action} {Permission} for user {UserId} ({Status}): {Body}",
+                action, AdminPermission, userId, (int)response.StatusCode, body);
+        }
+    }
+
+    private object AdminPermissionPayload() => new
+    {
+        permissions = new[]
+        {
+            new
+            {
+                resource_server_identifier = _auth0.Audience,
+                permission_name = AdminPermission
+            }
+        }
+    };
 
     private async Task ReplaceUserRoleAsync(string userId, string newRoleName, string token)
     {
         var encodedId = Uri.EscapeDataString(userId);
 
-        // Get current roles
         var currentResponse = await _httpClient.SendAsync(
             BuildRequest(HttpMethod.Get, $"api/v2/users/{encodedId}/roles", token));
 
@@ -236,7 +334,6 @@ public class Auth0UserManagementService : IUserManagementService
             var currentRoles = await currentResponse.Content.ReadFromJsonAsync<List<Auth0RoleJson>>() ?? [];
             if (currentRoles.Count > 0)
             {
-                // Remove current roles
                 var removeRequest = BuildRequest(HttpMethod.Delete,
                     $"api/v2/users/{encodedId}/roles", token);
                 removeRequest.Content = JsonContent.Create(
@@ -245,13 +342,7 @@ public class Auth0UserManagementService : IUserManagementService
             }
         }
 
-        // Assign new role
-        if (!string.IsNullOrWhiteSpace(newRoleName))
-        {
-            var roleId = await GetRoleIdAsync(newRoleName, token);
-            if (roleId is not null)
-                await AssignRoleAsync(userId, roleId, token);
-        }
+        await ApplyRoleAndPermissionsAsync(userId, newRoleName, token);
     }
 
     private static UserDto MapToDto(Auth0UserJson user) => new()

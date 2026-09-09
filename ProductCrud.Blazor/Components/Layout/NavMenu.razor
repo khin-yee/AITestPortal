@@ -4,7 +4,11 @@
 
         <nav class="app-navbar-links">
             <NavLink class="app-nav-link" href="/products">Products</NavLink>
-            <NavLink class="app-nav-link" href="/users">Users</NavLink>
+            <AuthorizeView Policy="AdminOnly">
+                <Authorized>
+                    <NavLink class="app-nav-link" href="/users">Users</NavLink>
+                </Authorized>
+            </AuthorizeView>
         </nav>
 
         <div class="app-navbar-user">

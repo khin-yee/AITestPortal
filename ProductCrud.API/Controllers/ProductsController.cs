@@ -64,7 +64,7 @@ public class ProductsController : ControllerBase
         var updated = await _service.UpdateAsync(id, dto);
         if (updated is null)
             return NotFound(ApiResponse.Fail($"Product with ID {id} not found."));
-
+        
         return Ok(ApiResponse<ProductDto>.Ok(updated));
     }
 
